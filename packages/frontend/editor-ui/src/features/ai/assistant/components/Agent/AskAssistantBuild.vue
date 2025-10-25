@@ -14,8 +14,10 @@ import ExecuteMessage from './ExecuteMessage.vue';
 import { usePageRedirectionHelper } from '@/composables/usePageRedirectionHelper';
 import { WORKFLOW_SUGGESTIONS } from '@/constants/workflowSuggestions';
 import shuffle from 'lodash/shuffle';
+import MultiModalConfigModal from '../MultiModalConfigModal.vue';
+import type { MultiModalConfig } from '@/api/ai';
 
-import { N8nAskAssistantChat, N8nText } from '@n8n/design-system';
+import { N8nAskAssistantChat, N8nText, N8nIconButton } from '@n8n/design-system';
 
 const emit = defineEmits<{
 	close: [];
@@ -36,6 +38,7 @@ const processedWorkflowUpdates = ref(new Set<string>());
 const trackedTools = ref(new Set<string>());
 const workflowUpdated = ref<{ start: string; end: string } | undefined>();
 const n8nChatRef = ref<InstanceType<typeof N8nAskAssistantChat>>();
+const showConfigModal = ref(false);
 
 const user = computed(() => ({
 	firstName: usersStore.currentUser?.firstName ?? '',
@@ -101,6 +104,23 @@ function onNewWorkflow() {
 	processedWorkflowUpdates.value.clear();
 	trackedTools.value.clear();
 	workflowUpdated.value = undefined;
+}
+
+function handleOpenConfigModal() {
+	showConfigModal.value = true;
+}
+
+function handleSaveConfig(config: MultiModalConfig | undefined) {
+	builderStore.setMultiModalConfig(config);
+	showConfigModal.value = false;
+	
+	if (config) {
+		telemetry.track('User updated AI provider configuration', {
+			provider: config.provider,
+			model: config.model,
+			workflow_id: workflowsStore.workflowId,
+		});
+	}
 }
 
 function onFeedback(feedback: RatingFeedback) {
@@ -303,7 +323,17 @@ defineExpose({
 			@stop="builderStore.stopStreaming"
 		>
 			<template #header>
-				<slot name="header" />
+				<div :class="$style.header">
+					<slot name="header" />
+					<N8nIconButton
+						icon="cog"
+						type="tertiary"
+						size="small"
+						:title="i18n.baseText('aiAssistant.multiModal.configure', 'Configure AI Provider')"
+						data-testid="open-config-modal-button"
+						@click="handleOpenConfigModal"
+					/>
+				</div>
 			</template>
 			<template #messagesFooter>
 				<ExecuteMessage v-if="showExecuteMessage" @workflow-executed="onWorkflowExecuted" />
@@ -314,12 +344,26 @@ defineExpose({
 				</N8nText>
 			</template>
 		</N8nAskAssistantChat>
+
+		<!-- Multi-Modal Config Modal -->
+		<MultiModalConfigModal
+			v-model="showConfigModal"
+			:current-config="builderStore.multiModalConfig"
+			@save="handleSaveConfig"
+		/>
 	</div>
 </template>
 
 <style lang="scss" module>
 .container {
 	height: 100%;
+	width: 100%;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
 	width: 100%;
 }
 

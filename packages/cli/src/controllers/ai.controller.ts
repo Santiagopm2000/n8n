@@ -25,6 +25,7 @@ import { TooManyRequestsError } from '@/errors/response-errors/too-many-requests
 import { WorkflowBuilderService } from '@/services/ai-workflow-builder.service';
 import { AiService } from '@/services/ai.service';
 import { UserService } from '@/services/user.service';
+import { getProviderModels, type MultiModalConfig } from '@n8n/ai-workflow-builder.ee';
 
 export type FlushableResponse = Response & { flush: () => void };
 
@@ -56,6 +57,7 @@ export class AiController {
 			res.on('close', handleClose);
 
 			const { text, workflowContext } = payload.payload;
+			const { multiModalConfig } = payload;
 			const aiResponse = this.workflowBuilderService.chat(
 				{
 					message: text,
@@ -68,6 +70,7 @@ export class AiController {
 				},
 				req.user,
 				signal,
+				multiModalConfig,
 			);
 
 			res.header('Content-type', 'application/json-lines').flush();
@@ -253,6 +256,21 @@ export class AiController {
 	): Promise<AiAssistantSDK.BuilderInstanceCreditsResponse> {
 		try {
 			return await this.workflowBuilderService.getBuilderInstanceCredits(req.user);
+		} catch (e) {
+			assert(e instanceof Error);
+			throw new InternalServerError(e.message, e);
+		}
+	}
+
+	@Licensed('feat:aiBuilder')
+	@Get('/providers/:provider/models')
+	async getProviderModels(req: AuthenticatedRequest, _: Response) {
+		try {
+			const provider = req.params.provider as MultiModalConfig['provider'];
+			const apiKey = req.query.apiKey as string | undefined;
+
+			const models = await getProviderModels(provider, apiKey);
+			return { models };
 		} catch (e) {
 			assert(e instanceof Error);
 			throw new InternalServerError(e.message, e);
